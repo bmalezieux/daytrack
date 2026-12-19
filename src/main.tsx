@@ -107,6 +107,19 @@ function App() {
       clearInterval(timer);
     };
   }, [manager]);
+  useEffect(() => {
+    if (!ready) return;
+    void db
+      .recordElapsedDays(today)
+      .then((changed) => {
+        if (changed) manager.schedule();
+      })
+      .catch(() =>
+        setError(
+          "Could not save elapsed days. Your existing records are preserved.",
+        ),
+      );
+  }, [ready, today, manager]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -139,11 +152,9 @@ function App() {
   async function exportCSV(share = false) {
     await run(async () => {
       const s = await db.snapshot();
-      const file = new File(
-        [toCSV(s.entries)],
-        "headache-medication-data.csv",
-        { type: "text/csv;charset=utf-8" },
-      );
+      const file = new File([toCSV(s.entries)], "daytrack-data.csv", {
+        type: "text/csv;charset=utf-8",
+      });
       if (share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "Medication backup" });
         await manager.markPortable(s.revision, "share");
@@ -161,7 +172,7 @@ function App() {
     await run(async () => {
       const handle = await (window as PickerWindow).showSaveFilePicker!({
         ...pickerOptions,
-        suggestedName: "headache-medication-data.csv",
+        suggestedName: "daytrack-data.csv",
       });
       const text = await (await handle.getFile()).text();
       await manager.associate(handle, text);
@@ -209,26 +220,33 @@ function App() {
     <div className="app">
       <header>
         <a className="brand" href="#" onClick={() => setView("entry")}>
-          <span className="mark">+</span>
+          <span className="brand-mark">
+            <Icon name="calendar" />
+          </span>
           <span>
-            HEADACHE TRACKER<small>A little clarity, every day.</small>
+            daytrack<span className="brand-dot">.</span>
           </span>
         </a>
-        <span className="private">● On this device</span>
+        <span className="private">
+          <span className="status-dot" />
+          Local & private
+        </span>
       </header>
       <nav aria-label="Main navigation">
         {[
-          ["entry", "Daily entry"],
-          ["calendar", "Calendar"],
-          ["annual", "Annual view"],
-          ["files", "Files & backup"],
-        ].map(([key, label]) => (
+          ["entry", "Daily entry", "Daily", "daily"],
+          ["calendar", "Calendar", "Calendar", "calendar"],
+          ["annual", "Annual view", "Year", "year"],
+          ["files", "Files & backup", "Files", "folder"],
+        ].map(([key, label, title, icon]) => (
           <button
             key={key}
+            aria-label={label}
             aria-current={view === key ? "page" : undefined}
             onClick={() => setView(key)}
           >
-            {label}
+            <Icon name={icon} />
+            <span>{title}</span>
           </button>
         ))}
       </nav>
@@ -259,50 +277,56 @@ function App() {
         )}
         {view === "entry" && (
           <section className="daily">
-            <p className="eyebrow">YOUR DAILY RECORD</p>
             <div className="datebar">
               <button
                 aria-label="Previous day"
                 onClick={() => setDate(moveDate(date, -1))}
               >
-                ‹
+                <Icon name="left" />
               </button>
               <div>
+                <p className="date-context">
+                  {asLocalDate(date).toLocaleDateString("en-GB", {
+                    weekday: "long",
+                  })}{" "}
+                  · {asLocalDate(date).getFullYear()}
+                </p>
                 <h1>
                   {asLocalDate(date).toLocaleDateString("en-GB", {
                     day: "numeric",
                     month: "long",
-                    year: "numeric",
                   })}
                 </h1>
-                <label className="date-label">
-                  Choose date
-                  <input
-                    aria-label="Entry date"
-                    type="date"
-                    min="0001-01-01"
-                    max="9999-12-31"
-                    value={date}
-                    onChange={(e) => {
-                      if (validDate(e.target.value)) setDate(e.target.value);
-                    }}
-                  />
-                </label>
               </div>
               <button
                 aria-label="Next day"
                 onClick={() => setDate(moveDate(date, 1))}
               >
-                ›
+                <Icon name="right" />
               </button>
             </div>
-            <button className="today" onClick={() => setDate(today)}>
-              {date === today ? "TODAY" : "Return to today"}
-            </button>
-            <div className="card">
+            <div className="day-tools">
+              <button className="today" onClick={() => setDate(today)}>
+                {date === today ? "Today" : "Return to today"}
+              </button>
+              <label className="date-label">
+                <Icon name="calendar" /> Change date
+                <input
+                  aria-label="Entry date"
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={date}
+                  onChange={(e) => {
+                    if (validDate(e.target.value)) setDate(e.target.value);
+                  }}
+                />
+              </label>
+            </div>
+            <div className="card entry-card">
               <div className="counter-heading">
-                <span>MEDICATION</span>
-                <span>QUANTITY</span>
+                <span>Medication</span>
+                <span>Quantity</span>
               </div>
               {medications.map((m) => (
                 <div className="counter" key={`${date}-${m}`}>
@@ -340,28 +364,42 @@ function App() {
                   </div>
                 </div>
               ))}
-              <p className="summary">
-                {summary(draft) ||
-                  (entry
-                    ? "Recorded zero consumption"
-                    : "No record for this day")}
-              </p>
-              <p className="saved" role="status">
-                {saved}
-              </p>
-              <div className="actions">
+              <div className="entry-bottom">
+                <p className={`summary ${summary(draft) ? "has-values" : ""}`}>
+                  {summary(draft)
+                    ? medications
+                        .filter((m) => draft[m] > 0)
+                        .map((m) => (
+                          <span className={`summary-med med-${m}`} key={m}>
+                            {m}
+                            {draft[m]}
+                          </span>
+                        ))
+                    : entry
+                      ? "Recorded zero consumption"
+                      : "Not recorded yet"}
+                </p>
+                <p className="saved" role="status">
+                  {saved}
+                </p>
+              </div>
+            </div>
+            {entry && (
+              <div className="actions entry-actions">
                 <button
-                  disabled={!ready || busy || !!entry}
-                  onClick={() => void persist(emptyEntry(date))}
-                >
-                  Record zero day
-                </button>
-                <button
-                  disabled={!entry || busy}
+                  className="quiet-button"
+                  disabled={busy}
                   onClick={() => {
-                    if (confirm("Clear this date? It will become unrecorded."))
+                    if (
+                      confirm(
+                        date < today
+                          ? "Reset this date’s quantities to zero?"
+                          : "Clear this date’s quantities?",
+                      )
+                    )
                       void run(async () => {
-                        await db.remove(date);
+                        if (date < today) await db.save(emptyEntry(date));
+                        else await db.remove(date);
                         manager.schedule();
                       });
                   }}
@@ -369,15 +407,18 @@ function App() {
                   Clear entry
                 </button>
               </div>
-            </div>
-            <p className="subtle">
-              Automatically saved on your device. Keep a portable CSV backup.
+            )}
+            <p className="daily-note">
+              Stored on this device.{" "}
+              <button onClick={() => setView("files")}>
+                Keep a backup <span aria-hidden="true">↗</span>
+              </button>
             </p>
           </section>
         )}
         {view === "calendar" && (
-          <section>
-            <p className="eyebrow">ONE MONTH AT A GLANCE</p>
+          <section className="calendar-section">
+            <p className="eyebrow">YOUR HISTORY</p>
             <h1>Calendar</h1>
             <div className="toolbar">
               <button
@@ -454,7 +495,7 @@ function App() {
         )}
         {view === "annual" && (
           <section className="annual">
-            <p className="eyebrow">THE BIGGER PICTURE</p>
+            <p className="eyebrow">YOUR HISTORY</p>
             <div className="toolbar">
               <h1>Annual record · {year}</h1>
               <label className="no-print">
@@ -483,7 +524,7 @@ function App() {
                       new Blob([bytes as ArrayBuffer], {
                         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                       }),
-                      `headache-medication-${year}.xlsx`,
+                      `daytrack-${year}.xlsx`,
                     );
                   })
                 }
@@ -493,7 +534,7 @@ function App() {
             </div>
             <div className="table-scroll">
               <table>
-                <caption>Headache medication — {year}</caption>
+                <caption>Daytrack — {year}</caption>
                 <thead>
                   <tr>
                     <th scope="col">Day</th>
@@ -537,12 +578,18 @@ function App() {
           </section>
         )}
         {view === "files" && (
-          <section>
-            <p className="eyebrow">YOUR DATA, IN YOUR HANDS</p>
+          <section className="files-section">
+            <p className="eyebrow">YOUR RECORDS</p>
             <h1>Files & backup</h1>
+            <p className="section-intro">
+              A portable copy, whenever you need it.
+            </p>
             <div className="card">
-              <h2>Portable CSV backup</h2>
-              <p role="status">{manager.status}</p>
+              <h2>Your backup</h2>
+              <p className="backup-status" role="status">
+                <Icon name="folder" />
+                {manager.status}
+              </p>
               {manager.detail && <p role="alert">{manager.detail}</p>}
               <p>
                 {backup?.handle
@@ -564,6 +611,7 @@ function App() {
               <p>{rows.length} recorded dates · all years included in CSV</p>
               <div className="actions">
                 <button
+                  className="primary-button"
                   disabled={busy || !ready}
                   onClick={() => void exportCSV()}
                 >
@@ -587,7 +635,7 @@ function App() {
                       disabled={busy || !backup?.handle}
                       onClick={() => void run(() => manager.save(true))}
                     >
-                      Save current dataset / Grant permission
+                      Save / Grant permission
                     </button>
                   </>
                 )}
@@ -610,6 +658,10 @@ function App() {
                 >
                   Import CSV backup
                 </button>
+              </div>
+              <details className="new-dataset">
+                <summary>Start a new dataset</summary>
+                <p className="subtle">Export a backup before starting over.</p>
                 <button
                   disabled={busy || !ready}
                   onClick={() => {
@@ -628,8 +680,9 @@ function App() {
                 >
                   Create new CSV dataset
                 </button>
-              </div>
+              </details>
               <input
+                className="file-input"
                 ref={input}
                 aria-label="Import CSV"
                 type="file"
@@ -700,53 +753,120 @@ function App() {
                 </div>
               </div>
             )}
-            <div className="card">
-              <h2>Storage & installation</h2>
-              <button
-                onClick={() =>
-                  void run(async () => {
-                    const result = await navigator.storage?.persist?.();
-                    setNotice(
-                      result
-                        ? "Persistent storage granted. Continue keeping CSV backups."
-                        : "Persistent storage not granted. CSV backups remain essential.",
-                    );
-                  })
-                }
-              >
-                Request persistent storage
-              </button>
-              <p>
-                Android Chrome: open the browser menu, choose “Add to Home
-                screen” or “Install app”, then follow the prompts. Open once
-                online to cache the complete app, including Excel exports.
-              </p>
-              <p>
-                Direct file saving depends on browser permissions and the chosen
-                storage provider. When unavailable, use Export CSV or Share CSV.
-                Cloud locations are chosen and managed by you; there is no
-                automatic cloud sync. Reopen an externally changed file to
-                review and merge it.
-              </p>
-              <p>
-                Records stay in this browser’s IndexedDB. Browser storage can be
-                cleared or evicted. Local records and exported files are not
-                encrypted by this app. Protect your device and chosen backup
-                location. No analytics, accounts, remote database or medication
-                uploads.
-              </p>
-              <p>
-                A, K and L are personal labels. Values are recorded quantities;
-                the app provides no dosage or treatment advice.
-              </p>
+            <div className="card help-card">
+              <h2>Good to know</h2>
+              <details>
+                <summary>Storage & backups</summary>
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      const result = await navigator.storage?.persist?.();
+                      setNotice(
+                        result
+                          ? "Persistent storage granted. Continue keeping CSV backups."
+                          : "Persistent storage not granted. CSV backups remain essential.",
+                      );
+                    })
+                  }
+                >
+                  Request persistent storage
+                </button>
+                <p>
+                  Browser storage can be cleared or evicted. Keep regular CSV
+                  backups, even when persistent storage is granted.
+                </p>
+                <p>
+                  From the day you first use Daytrack, elapsed days default to
+                  zero. Missing days are filled when the app is open or next
+                  reopened. Today and future dates remain unrecorded until
+                  edited. Earlier history is left untouched. Starting a new
+                  dataset resets this starting date.
+                </p>
+              </details>
+              <details>
+                <summary>Install Daytrack</summary>
+                <p>
+                  Android Chrome: open the browser menu, choose “Add to Home
+                  screen” or “Install app”, then follow the prompts. Open once
+                  online to cache the complete app, including Excel exports.
+                </p>
+              </details>
+              <details>
+                <summary>Files & cloud locations</summary>
+                <p>
+                  Direct file saving depends on browser permissions and the
+                  chosen storage provider. When unavailable, use Export CSV or
+                  Share CSV. Cloud locations are chosen and managed by you;
+                  there is no automatic cloud sync. Reopen an externally changed
+                  file to review and merge it.
+                </p>
+              </details>
+              <details>
+                <summary>Privacy & your data</summary>
+                <p>
+                  Records stay in this browser’s IndexedDB. Browser storage can
+                  be cleared or evicted. Local records and exported files are
+                  not encrypted by this app. Protect your device and chosen
+                  backup location. No analytics, accounts, remote database or
+                  medication uploads.
+                </p>
+                <p>
+                  A, K and L are personal labels. Values are recorded
+                  quantities; the app provides no dosage or treatment advice.
+                </p>
+              </details>
             </div>
           </section>
         )}
       </main>
       <footer>
-        Private by design. Available offline after the first visit.
+        <span>daytrack.</span>
+        <span>Your day. Your data.</span>
       </footer>
     </div>
+  );
+}
+function Icon({ name }: { name: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    calendar: (
+      <>
+        <rect x="3" y="5" width="18" height="16" rx="4" />
+        <path d="M7 3v4m10-4v4M3 11h18" />
+        <path d="M8 16h.01M12 16h.01" />
+      </>
+    ),
+    daily: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8 12 3 3 5-6" />
+      </>
+    ),
+    year: (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="3" />
+        <path d="M9 3v18m6-18v18M3 9h18M3 15h18" />
+      </>
+    ),
+    folder: (
+      <path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z" />
+    ),
+    left: <path d="m14 6-6 6 6 6" />,
+    right: <path d="m10 6 6 6-6 6" />,
+  };
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {paths[name]}
+    </svg>
   );
 }
 function Quantity({

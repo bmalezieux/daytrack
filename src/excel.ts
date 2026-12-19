@@ -19,7 +19,7 @@ export async function annualWorkbook(year: number, entries: MedicationEntry[]) {
     },
   });
   sheet.mergeCells("A1:M1");
-  sheet.getCell("A1").value = `Headache medication — ${year}`;
+  sheet.getCell("A1").value = `Daytrack — ${year}`;
   sheet.addRow(["Day", ...months.map((m) => m.slice(0, 3))]);
   const lookup = new Map(entries.map((e) => [e.date, e]));
   for (let day = 1; day <= 31; day++) {

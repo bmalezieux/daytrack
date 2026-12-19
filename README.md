@@ -1,4 +1,4 @@
-# Headache Medication Tracker
+# Daytrack
 
 A small private React + TypeScript PWA for daily A, K and L quantities. IndexedDB (Dexie) is the source of truth. No accounts, backend, telemetry, runtime CDN or medication uploads. All example records in tests are synthetic.
 
@@ -11,18 +11,19 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints, including `/headache-medication-tracker/`. For the complete offline application, use `npm run build` then `npm run preview`. Service workers are enabled only in production builds. Browser HTTPS is required in deployment; localhost is supported for development.
+Open the URL Vite prints, including `/daytrack/`. For the complete offline application, use `npm run build` then `npm run preview`. Service workers are enabled only in production builds. Browser HTTPS is required in deployment; localhost is supported for development.
 
 ```sh
 npm run lint
 npm run typecheck
 npm test
-npx playwright install --with-deps chromium
+npx playwright install --with-deps chromium firefox
+npm run test:dev
 npm run test:e2e
 npm run build
 ```
 
-The app starts with today's entry. Edit quantities or use +/−; valid changes commit immediately. An explicit zero day is retained, while clearing makes the day unrecorded. Calendar and annual cells open that date for editing. Quantities are nonnegative safe integers; there is no medical dosage cap. Labels carry no treatment interpretation.
+The app starts with today's entry. Edit quantities or use +/−; valid changes commit immediately. Elapsed days since first local use automatically become zero records when the app is open or next reopened. Today and future dates remain unrecorded until edited. Earlier history and existing nonzero entries are preserved. Clearing a past entry resets its quantities to zero; clearing today or a future entry makes it unrecorded. A new/replaced dataset resets the tracking start to today. Calendar and annual cells open that date for editing. Quantities are nonnegative safe integers; there is no medical dosage cap. Labels carry no treatment interpretation.
 
 ## Backups and privacy
 
@@ -46,11 +47,11 @@ ExcelJS is dynamically loaded but included in the offline precache. Its browser 
 
 Android Chrome: browser menu → Add to Home screen / Install app. No APK, developer mode, Play Store account or payment. Open online once and let the shell cache complete before going offline. Manifest includes standalone display, scoped relative paths, 192/512 PNG and maskable icons.
 
-The build generates a content-versioned service worker precaching every runtime asset, including Excel's lazy chunk. Old app caches are removed on activation; IndexedDB is never deleted by updates. Updates wait until Apply update is selected. Reopen to load the new interface. Data stays in the same versioned database. Navigation uses local React state, requiring no server rewrite or route configuration. Changing hostname or repository path creates a different storage context: export CSV first.
+The build generates a content-versioned service worker precaching every runtime asset, including Excel's lazy chunk. Old app caches are removed on activation; IndexedDB is never deleted by updates. Updates wait until Apply update is selected. Reopen to load the new interface. Data stays in the same versioned database. Navigation uses local React state, requiring no server rewrite or route configuration. Changing hostname changes the browser storage origin; changing the repository path changes the PWA installation scope. Export CSV before moving the app.
 
 ## GitHub Pages deployment
 
-Repository name: `headache-medication-tracker`. The repository is private; public deployment requires approval. **Confirm publication before creating a public repository or publishing Pages.** Free GitHub Pages generally requires a public repository; confirm current account eligibility in GitHub settings.
+Repository name: `daytrack`. The repository is private; public deployment requires approval. **Confirm publication before creating a public repository or publishing Pages.** Free GitHub Pages generally requires a public repository; confirm current account eligibility in GitHub settings.
 
 GitHub authentication for `bmalezieux` was verified successfully with network access. No login step is currently needed. If credentials expire, authenticate interactively:
 
@@ -68,3 +69,12 @@ Never commit real backups, health data or credentials. CSV/XLSX/PDF and local cr
 Automated mobile tests emulate Pixel viewport and touch behavior in Chromium. They are **not physical Pixel tests**. Before personal adoption, verify install/relaunch offline on your actual Pixel, file/provider permissions after restart, import/export with a cloud file provider, native sharing, actual Excel and LibreOffice rendering, and printed/PDF page fit. Keep a known-good CSV backup during updates.
 
 Source: `model.ts` local-date rules, `csv.ts` validated format, `db.ts` transactional persistence, `backup.ts` progressive external saving, `excel.ts` report, `main.tsx` interface, `style.css` responsive/dark/print styling. No sync protocol or medical calculations. Vite 6 is used for compatibility with the installed Node 20.18 build environment; use the documented newer Node version in CI and for ongoing development. Dependency lockfile makes CI reproducible; review dependency updates and rerun checks. Do not change database schema without additive migration tests.
+
+
+## Design and development styles
+
+Daytrack uses local system fonts, a warm neutral canvas, ink-colored controls and restrained colors for A/K/L. The daily page shows only the entry controls, summary and save status. Installation and privacy explanations are available in expandable sections in Files & backup. Dark mode follows the system setting; the annual view retains dedicated print styling.
+
+Vite injects CSS during development. A development-only CSP nonce authorizes Vite’s style tags and refresh preamble, with loopback WebSockets for hot reload. Production builds retain the restrictive external-assets-only policy. If a browser previously showed plain HTML, stop and restart `npm run dev` and reload `/daytrack/`. Do not open `index.html` directly from the file manager.
+
+The repository, installed app and exported filenames are named Daytrack. The original IndexedDB identifier remains unchanged deliberately to preserve existing local records on the same origin. The local workspace folder remains `migraine`.

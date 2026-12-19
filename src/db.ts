@@ -1,6 +1,10 @@
 import Dexie, { type Table } from "dexie";
 import {
   mergeEntries,
+  emptyEntry,
+  localDate,
+  moveDate,
+  validDate,
   validateEntry,
   type MedicationEntry,
   type ConflictPolicy,
@@ -19,6 +23,7 @@ export interface WritableHandle {
 export interface DatasetState {
   id: "dataset";
   revision: number;
+  trackingStart?: string;
 }
 export interface BackupState {
   id: "backup";
@@ -50,9 +55,40 @@ export class TrackerDB extends Dexie {
       await action();
       const old = await this.state.get("dataset");
       await this.state.put({
+        ...old,
         id: "dataset",
         revision: (old?.revision ?? 0) + 1,
       });
+    });
+  }
+  async recordElapsedDays(today = localDate()): Promise<boolean> {
+    if (!validDate(today)) throw new Error("Invalid local date.");
+    return this.transaction("rw", this.entries, this.state, async () => {
+      const state = await this.state.get("dataset");
+      // Begin at first local use. An old imported date is not evidence that
+      // all the unknown intervening days had zero consumption.
+      const start = state?.trackingStart ?? today;
+      const existing = new Set(
+        start < today
+          ? await this.entries
+              .where("date")
+              .between(start, today, true, false)
+              .primaryKeys()
+          : [],
+      );
+      const missing: MedicationEntry[] = [];
+      for (let date = start; date < today; date = moveDate(date, 1)) {
+        if (!existing.has(date)) missing.push(emptyEntry(date));
+      }
+      if (missing.length) await this.entries.bulkAdd(missing);
+      if (!state?.trackingStart || missing.length)
+        await this.state.put({
+          ...state,
+          id: "dataset",
+          trackingStart: start,
+          revision: (state?.revision ?? 0) + (missing.length ? 1 : 0),
+        });
+      return missing.length > 0;
     });
   }
   async save(entry: MedicationEntry) {
@@ -74,7 +110,15 @@ export class TrackerDB extends Dexie {
         entries,
         policy,
       );
-      if (mode === "replace") await this.entries.clear();
+      if (mode === "replace") {
+        await this.entries.clear();
+        const state = await this.state.get("dataset");
+        await this.state.put({
+          id: "dataset",
+          revision: state?.revision ?? 0,
+          trackingStart: localDate(),
+        });
+      }
       await this.entries.bulkPut(final);
     });
   }
