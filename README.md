@@ -1,5 +1,7 @@
 # Daytrack
 
+[Open Daytrack](https://bmalezieux.github.io/daytrack/) · [Phone installation and testing](docs/PHONE-TESTING.md)
+
 A small private React + TypeScript PWA for daily A, K and L quantities. IndexedDB (Dexie) is the source of truth. No accounts, backend, telemetry, runtime CDN or medication uploads. All example records in tests are synthetic.
 
 ## Run locally
@@ -52,13 +54,13 @@ ExcelJS is dynamically loaded but included in the offline precache. Its browser 
 
 ## PWA installation and updates
 
-Android Chrome: browser menu → Add to Home screen / Install app. No APK, developer mode, Play Store account or payment. Open online once and let the shell cache complete before going offline. Manifest includes standalone display, scoped relative paths, 192/512 PNG and maskable icons.
+Android Chrome: browser menu → Install and create shortcut → Install (some versions say Add to Home screen / Install app). No APK, developer mode, Play Store account or payment. Open online once and let the shell cache complete before going offline. Manifest includes standalone display, scoped relative paths, 192/512 PNG and maskable icons.
 
 The build generates a content-versioned service worker precaching every runtime asset, including Excel's lazy chunk. Old app caches are removed on activation; IndexedDB is never deleted by updates. Updates wait until Apply update is selected. Reopen to load the new interface. Data stays in the same versioned database. Navigation uses local React state, requiring no server rewrite or route configuration. Changing hostname changes the browser storage origin; changing the repository path changes the PWA installation scope. Export CSV before moving the app.
 
 ## GitHub Pages deployment
 
-Repository name: `daytrack`. The repository is private; public deployment requires approval. **Confirm publication before creating a public repository or publishing Pages.** Free GitHub Pages generally requires a public repository; confirm current account eligibility in GitHub settings.
+Repository: [bmalezieux/daytrack](https://github.com/bmalezieux/daytrack). Public publication was explicitly authorized on 19 December 2026. The app is hosted at [bmalezieux.github.io/daytrack](https://bmalezieux.github.io/daytrack/). Only application code and synthetic test records are published; device records are not uploaded.
 
 GitHub authentication for `bmalezieux` was verified successfully with network access. No login step is currently needed. If credentials expire, authenticate interactively:
 
@@ -67,7 +69,7 @@ gh auth login -h github.com
 gh auth status
 ```
 
-After reviewing the app and confirming public publication, make the repository public if required by your GitHub plan. Enable Settings → Pages → Source: GitHub Actions, set repository Actions variable `ENABLE_PAGES` to `true`, and run the workflow. Deployment is gated off until this variable is explicitly enabled. The supplied workflow runs lint, type checking, unit and desktop/Pixel-emulated E2E tests, builds, and deploys only successful `main` builds. PRs test without deployment. A repository subpath is configured by default. Override `BASE_PATH` at build time for another hosting path, preserving leading and trailing slashes.
+Pages uses Settings → Pages → Source: GitHub Actions. Repository Actions variable `ENABLE_PAGES` is set to `true` following approval. Set it to `false` to disable future deployments; disabling it does not remove an already published site. The supplied workflow runs lint, type checking, unit and desktop/Pixel-emulated E2E tests, builds, and deploys only successful `main` builds. PRs test without deployment. A repository subpath is configured by default. Override `BASE_PATH` at build time for another hosting path, preserving leading and trailing slashes.
 
 Never commit real backups, health data or credentials. CSV/XLSX/PDF and local credential folders are ignored. Test artifacts should contain synthetic data only.
 

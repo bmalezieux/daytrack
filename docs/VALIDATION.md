@@ -10,7 +10,7 @@ Local checks completed on 19 December 2026:
 - Firefox development-mode regression: passed; reproduces the formerly blocked injected CSS and checks that styles apply without CSP violations. Development uses a Vite nonce; production retains its restrictive CSP.
 - Visual inspection: Firefox desktop and phone-size layouts in light/dark mode. The repository, app identity, icons, hosting paths and export filenames are now Daytrack. The original database identifier remains unchanged for data continuity.
 - Backup/import regression coverage: two main actions, download and share destinations, saved-file copies, cancellation and write failures, export history across reload, later-change detection, identical duplicates, differing-value choices, malformed-file preview clearing, and confirmed replacement. Stale import guards and independent export/linked-file revisions have unit coverage.
-- Repository confirmed private; public Pages deployment explicitly gated by `ENABLE_PAGES=true`.
+- Public repository and GitHub Pages publication authorized on 19 December 2026. Deployments are enabled using `ENABLE_PAGES=true`; successful main builds deploy through Actions.
 
 These are simulated browser tests, not physical Android testing. A new tab in a browser context tests page reopening, not killing and restarting the Android OS/browser. File-handle permissions/writes and native sharing use deterministic test doubles. Physical Pixel installation, Android provider-backed writes and permission renewal, cross-device backup transfers, actual Excel/LibreOffice rendering and real printer/PDF fit remain manual acceptance tasks. Do not treat emulation or workbook parsing as proof of these.
 

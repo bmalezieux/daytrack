@@ -426,10 +426,10 @@ export function BackupScreen({
         <details>
           <summary>Install Daytrack</summary>
           <p>
-            In Android Chrome’s menu, choose “Add to Home screen” or “Install
-            app”. Open once online to make the app available offline.
-            Installation doesn’t automatically synchronize records with other
-            devices.
+            In Android Chrome’s menu, choose “Install and create shortcut”, then
+            “Install” (some versions say “Add to Home screen” or “Install app”).
+            Open once online to make the app available offline. Installation
+            doesn’t automatically synchronize records with other devices.
           </p>
         </details>
         <details>
