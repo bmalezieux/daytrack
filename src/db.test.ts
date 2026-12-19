@@ -76,3 +76,28 @@ it("retains the tracking start across entry edits and resets it for a new datase
   expect((await db.state.get("dataset"))?.trackingStart).not.toBe("2024-02-28");
   expect((await db.snapshot()).entries).toEqual([]);
 });
+
+it("rejects stale import previews atomically, preserving a newer edit", async () => {
+  await db.save(emptyEntry("2026-01-01"));
+  const preview = await db.snapshot();
+  await db.save({ date: "2026-01-01", A: 3, K: 0, L: 0 });
+  await expect(
+    db.import(
+      [emptyEntry("2026-02-01")],
+      "replace",
+      "incoming",
+      preview.revision,
+    ),
+  ).rejects.toThrow("records changed");
+  expect((await db.snapshot()).entries).toEqual([
+    { date: "2026-01-01", A: 3, K: 0, L: 0 },
+  ]);
+});
+it("keeps export revision current when importing identical data or saving unchanged quantities", async () => {
+  const entry = emptyEntry("2026-01-01");
+  await db.save(entry);
+  const snapshot = await db.snapshot();
+  await db.save(entry);
+  await db.import([entry, entry], "merge", "incoming", snapshot.revision);
+  expect((await db.snapshot()).revision).toBe(snapshot.revision);
+});

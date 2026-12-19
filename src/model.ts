@@ -108,3 +108,7 @@ export function mergeEntries(
   });
   return sorted([...rows.values()]);
 }
+
+export const sameEntry = (a?: MedicationEntry, b?: MedicationEntry): boolean =>
+  a === b ||
+  (!!a && !!b && a.date === b.date && medications.every((m) => a[m] === b[m]));

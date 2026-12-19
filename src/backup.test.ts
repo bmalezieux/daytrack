@@ -87,3 +87,31 @@ it("does not claim downloads updated the associated file", async () => {
   expect(state.revision).toBeUndefined();
   expect(manager.status).toBe("External backup pending");
 });
+
+it("tracks manual export revisions separately from automatic file updates", async () => {
+  const manager = new BackupManager(db);
+  await db.save(emptyEntry("2026-01-01"));
+  await manager.save();
+  const linkedRevision = state.revision;
+  await db.save(emptyEntry("2026-01-02"));
+  await manager.markPortable((await db.snapshot()).revision, "download");
+  expect(state.revision).toBe(linkedRevision);
+  expect(state.exportedRevision).toBe((await db.snapshot()).revision);
+  expect(state.exportMethod).toBe("download");
+  expect(state.lastExport).toBeDefined();
+  expect(manager.status).toBe("External backup pending");
+  await manager.save();
+  expect(state.exportMethod).toBe("download");
+  expect(state.lastExport).toBeDefined();
+  expect(manager.status).toBe("External backup up to date");
+});
+it("disconnects without losing manual export history or recreating a link", async () => {
+  const manager = new BackupManager(db);
+  await manager.markPortable(0, "saved");
+  await manager.detach();
+  await manager.save();
+  expect(state.handle).toBeUndefined();
+  expect(state.lastExport).toBeDefined();
+  expect(state.exportedRevision).toBe(0);
+  expect(manager.status).toBe("External backup pending");
+});

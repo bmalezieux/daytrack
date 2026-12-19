@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 test("daily entry, history, zeros, calendar and reload", async ({ page }) => {
   await page.goto("./");
   await expect(
-    page.getByRole("status").filter({ hasText: "Saved locally" }),
+    page.getByRole("status").filter({ hasText: "Saved on this device" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Increase A", exact: true }).click();
   await expect(page.getByLabel("A quantity")).toHaveValue("1");
@@ -38,9 +38,7 @@ test("CSV import preview and explicit replacement confirmation", async ({
 }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Increase K", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Files & backup", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Backup", exact: true }).click();
   await page.getByLabel("Import CSV", { exact: true }).setInputFiles({
     name: "synthetic.csv",
     mimeType: "text/csv",
@@ -48,7 +46,7 @@ test("CSV import preview and explicit replacement confirmation", async ({
   });
   await expect(
     page.getByRole("region", { name: "Import preview" }),
-  ).toContainText("1 rows");
+  ).toContainText("1 dates");
   await page.getByRole("button", { name: "Cancel import" }).click();
   await page.getByRole("button", { name: "Daily entry" }).click();
   await expect(page.getByLabel("K quantity")).toHaveValue("1");
@@ -75,16 +73,12 @@ test("offline CSV import and Excel report generation", async ({
   });
   await page.reload();
   await context.setOffline(true);
-  await page
-    .getByRole("button", { name: "Files & backup", exact: true })
-    .click();
-  await page
-    .getByLabel("Import CSV", { exact: true })
-    .setInputFiles({
-      name: "synthetic.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from("date,A,K,L\n2024-02-29,2,1,0"),
-    });
+  await page.getByRole("button", { name: "Backup", exact: true }).click();
+  await page.getByLabel("Import CSV", { exact: true }).setInputFiles({
+    name: "synthetic.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("date,A,K,L\n2024-02-29,2,1,0"),
+  });
   await page
     .getByRole("button", { name: "Confirm import", exact: true })
     .click();
@@ -132,7 +126,7 @@ test("elapsed days become zero automatically after midnight and after reopening"
   await page.clock.install({ time: new Date("2026-12-19T12:00:00Z") });
   await page.goto("./");
   await expect(
-    page.getByRole("status").filter({ hasText: "Saved locally" }),
+    page.getByRole("status").filter({ hasText: "Saved on this device" }),
   ).toBeVisible();
   await expect
     .poll(() =>

@@ -1,15 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { liveQuery } from "dexie";
-import { db, type WritableHandle, type BackupState } from "./db";
-import {
-  BackupManager,
-  download,
-  pickerOptions,
-  supportsFileSaving,
-  type PickerWindow,
-} from "./backup";
-import { parseCSV, toCSV, type ParsedCSV } from "./csv";
+import { db, type BackupState } from "./db";
+import { BackupScreen } from "./BackupScreen";
+import { BackupManager, download } from "./backup";
 import {
   asLocalDate,
   dateKey,
@@ -25,7 +19,6 @@ import {
   validDate,
   type MedicationEntry,
   type Medication,
-  type ConflictPolicy,
 } from "./model";
 import "./style.css";
 function App() {
@@ -39,18 +32,13 @@ function App() {
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [saved, setSaved] = useState("Loading local records…");
+  const [revision, setRevision] = useState(0);
   const [backup, setBackup] = useState<BackupState>(),
     [, render] = useState(0);
   const manager = useRef(
     new BackupManager(db, () => render((n) => n + 1)),
   ).current;
-  const [preview, setPreview] = useState<
-    ParsedCSV & { handle?: WritableHandle; text: string }
-  >();
-  const [mode, setMode] = useState<"merge" | "replace">("merge"),
-    [policy, setPolicy] = useState<ConflictPolicy>("existing");
   const [update, setUpdate] = useState<ServiceWorkerRegistration>();
-  const input = useRef<HTMLInputElement>(null);
   const entry = rows.find((e) => e.date === date);
   const [draft, setDraft] = useState(emptyEntry(date));
   useEffect(() => {
@@ -63,9 +51,10 @@ function App() {
     })).subscribe({
       next: (value) => {
         setRows(value.snapshot.entries);
+        setRevision(value.snapshot.revision);
         setBackup(value.backup);
         setReady(true);
-        setSaved("✓ Saved locally");
+        setSaved("✓ Saved on this device");
       },
       error: () =>
         setError(
@@ -140,8 +129,13 @@ function App() {
     setDraft(next);
     setSaved("Saving…");
     await run(async () => {
-      await db.save(next);
-      setSaved("✓ Saved locally");
+      try {
+        await db.save(next);
+      } catch (error) {
+        setSaved("Not saved — try again");
+        throw error;
+      }
+      setSaved("✓ Saved on this device");
       manager.schedule();
     });
   }
@@ -149,73 +143,8 @@ function App() {
     setDate(d);
     setView("entry");
   }
-  async function exportCSV(share = false) {
-    await run(async () => {
-      const s = await db.snapshot();
-      const file = new File([toCSV(s.entries)], "daytrack-data.csv", {
-        type: "text/csv;charset=utf-8",
-      });
-      if (share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: "Medication backup" });
-        await manager.markPortable(s.revision, "share");
-        setNotice("Backup shared. Keep it in a safe location.");
-      } else {
-        download(file, file.name);
-        await manager.markPortable(s.revision, "download");
-        setNotice(
-          "Download requested. Verify the file was saved; browser downloads cannot be confirmed by this app.",
-        );
-      }
-    });
-  }
-  async function saveAs() {
-    await run(async () => {
-      const handle = await (window as PickerWindow).showSaveFilePicker!({
-        ...pickerOptions,
-        suggestedName: "daytrack-data.csv",
-      });
-      const text = await (await handle.getFile()).text();
-      await manager.associate(handle, text);
-      await manager.save(true);
-    });
-  }
-  async function open() {
-    if (!(window as PickerWindow).showOpenFilePicker) {
-      input.current?.click();
-      return;
-    }
-    await run(async () => {
-      const [handle] = await (window as PickerWindow).showOpenFilePicker!(
-        pickerOptions,
-      );
-      const text = await (await handle.getFile()).text();
-      setPreview({ ...parseCSV(text), handle, text });
-    });
-  }
-  async function applyImport() {
-    if (!preview) return;
-    if (
-      mode === "replace" &&
-      !confirm(
-        "Replace ALL local records with this CSV? Download a backup first.",
-      )
-    )
-      return;
-    await run(async () => {
-      await db.import(preview.entries, mode, policy);
-      await manager.detach();
-      if (preview.handle) await manager.associate(preview.handle, preview.text);
-      setPreview(undefined);
-      manager.schedule();
-      setNotice(
-        "Import completed. Previous file association removed unless this file was opened directly.",
-      );
-    });
-  }
   const lookup = new Map(rows.map((e) => [e.date, e]));
   const [cy, cm] = date.split("-").map(Number);
-  const conflicts =
-    preview?.entries.filter((e) => lookup.has(e.date)).length ?? 0;
   return (
     <div className="app">
       <header>
@@ -227,17 +156,13 @@ function App() {
             daytrack<span className="brand-dot">.</span>
           </span>
         </a>
-        <span className="private">
-          <span className="status-dot" />
-          Local & private
-        </span>
       </header>
       <nav aria-label="Main navigation">
         {[
           ["entry", "Daily entry", "Daily", "daily"],
           ["calendar", "Calendar", "Calendar", "calendar"],
           ["annual", "Annual view", "Year", "year"],
-          ["files", "Files & backup", "Files", "folder"],
+          ["files", "Backup", "Backup", "folder"],
         ].map(([key, label, title, icon]) => (
           <button
             key={key}
@@ -408,17 +333,10 @@ function App() {
                 </button>
               </div>
             )}
-            <p className="daily-note">
-              Stored on this device.{" "}
-              <button onClick={() => setView("files")}>
-                Keep a backup <span aria-hidden="true">↗</span>
-              </button>
-            </p>
           </section>
         )}
         {view === "calendar" && (
           <section className="calendar-section">
-            <p className="eyebrow">YOUR HISTORY</p>
             <h1>Calendar</h1>
             <div className="toolbar">
               <button
@@ -495,7 +413,6 @@ function App() {
         )}
         {view === "annual" && (
           <section className="annual">
-            <p className="eyebrow">YOUR HISTORY</p>
             <div className="toolbar">
               <h1>Annual record · {year}</h1>
               <label className="no-print">
@@ -578,251 +495,18 @@ function App() {
           </section>
         )}
         {view === "files" && (
-          <section className="files-section">
-            <p className="eyebrow">YOUR RECORDS</p>
-            <h1>Files & backup</h1>
-            <p className="section-intro">
-              A portable copy, whenever you need it.
-            </p>
-            <div className="card">
-              <h2>Your backup</h2>
-              <p className="backup-status" role="status">
-                <Icon name="folder" />
-                {manager.status}
-              </p>
-              {manager.detail && <p role="alert">{manager.detail}</p>}
-              <p>
-                {backup?.handle
-                  ? `Associated file: ${backup.handle.name}`
-                  : "No external file associated."}
-              </p>
-              <p>
-                Last backup{" "}
-                {backup?.method === "download"
-                  ? "download requested"
-                  : backup?.method === "share"
-                    ? "shared"
-                    : "written"}
-                :{" "}
-                {backup?.lastBackup
-                  ? new Date(backup.lastBackup).toLocaleString()
-                  : "Never"}
-              </p>
-              <p>{rows.length} recorded dates · all years included in CSV</p>
-              <div className="actions">
-                <button
-                  className="primary-button"
-                  disabled={busy || !ready}
-                  onClick={() => void exportCSV()}
-                >
-                  Export CSV
-                </button>
-                <button
-                  disabled={busy || !ready}
-                  onClick={() => void exportCSV(true)}
-                >
-                  Share CSV
-                </button>
-                {supportsFileSaving() && (
-                  <>
-                    <button
-                      disabled={busy || !ready}
-                      onClick={() => void saveAs()}
-                    >
-                      Save as new file
-                    </button>
-                    <button
-                      disabled={busy || !backup?.handle}
-                      onClick={() => void run(() => manager.save(true))}
-                    >
-                      Save / Grant permission
-                    </button>
-                  </>
-                )}
-              </div>
-              <p className="subtle">
-                Downloads cannot be verified automatically. Confirm your CSV
-                arrived safely. A downloaded or shared copy does not update an
-                associated file.
-              </p>
-            </div>
-            <div className="card">
-              <h2>Open or start a dataset</h2>
-              <div className="actions">
-                <button disabled={busy || !ready} onClick={() => void open()}>
-                  Open CSV file
-                </button>
-                <button
-                  disabled={busy || !ready}
-                  onClick={() => input.current?.click()}
-                >
-                  Import CSV backup
-                </button>
-              </div>
-              <details className="new-dataset">
-                <summary>Start a new dataset</summary>
-                <p className="subtle">Export a backup before starting over.</p>
-                <button
-                  disabled={busy || !ready}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Create an empty dataset? This removes ALL local records. Export your current CSV first.",
-                      )
-                    )
-                      void run(async () => {
-                        await db.import([], "replace", "incoming");
-                        await manager.detach();
-                        if (supportsFileSaving()) await saveAs();
-                        else await exportCSV();
-                      });
-                  }}
-                >
-                  Create new CSV dataset
-                </button>
-              </details>
-              <input
-                className="file-input"
-                ref={input}
-                aria-label="Import CSV"
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file)
-                    void run(async () => {
-                      const text = await file.text();
-                      setPreview({ ...parseCSV(text), text });
-                    });
-                  e.target.value = "";
-                }}
-              />
-            </div>
-            {preview && (
-              <div role="region" aria-label="Import preview" className="card">
-                <h2>Review import</h2>
-                <p>
-                  {preview.entries.length} rows ·{" "}
-                  {preview.entries[0]?.date ?? "empty"} to{" "}
-                  {preview.entries.at(-1)?.date ?? "empty"}
-                </p>
-                <p>
-                  {preview.duplicates.length} duplicate dates within CSV ·{" "}
-                  {conflicts} rows overlap local dates.
-                </p>
-                {preview.duplicates.length > 0 && (
-                  <p>
-                    Duplicates: {preview.duplicates.slice(0, 20).join(", ")}.
-                    Keep existing uses the first CSV occurrence; incoming uses
-                    the last.
-                  </p>
-                )}
-                <label>
-                  Import mode
-                  <select
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value as typeof mode)}
-                  >
-                    <option value="merge">Merge with local records</option>
-                    <option value="replace">Replace all local records</option>
-                  </select>
-                </label>
-                <label>
-                  Conflicting dates
-                  <select
-                    value={policy}
-                    onChange={(e) =>
-                      setPolicy(e.target.value as ConflictPolicy)
-                    }
-                  >
-                    <option value="existing">
-                      Keep existing / first occurrence
-                    </option>
-                    <option value="incoming">
-                      Use incoming / last occurrence
-                    </option>
-                  </select>
-                </label>
-                <div className="actions">
-                  <button disabled={busy} onClick={() => void applyImport()}>
-                    Confirm import
-                  </button>
-                  <button onClick={() => setPreview(undefined)}>
-                    Cancel import
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="card help-card">
-              <h2>Good to know</h2>
-              <details>
-                <summary>Storage & backups</summary>
-                <button
-                  onClick={() =>
-                    void run(async () => {
-                      const result = await navigator.storage?.persist?.();
-                      setNotice(
-                        result
-                          ? "Persistent storage granted. Continue keeping CSV backups."
-                          : "Persistent storage not granted. CSV backups remain essential.",
-                      );
-                    })
-                  }
-                >
-                  Request persistent storage
-                </button>
-                <p>
-                  Browser storage can be cleared or evicted. Keep regular CSV
-                  backups, even when persistent storage is granted.
-                </p>
-                <p>
-                  From the day you first use Daytrack, elapsed days default to
-                  zero. Missing days are filled when the app is open or next
-                  reopened. Today and future dates remain unrecorded until
-                  edited. Earlier history is left untouched. Starting a new
-                  dataset resets this starting date.
-                </p>
-              </details>
-              <details>
-                <summary>Install Daytrack</summary>
-                <p>
-                  Android Chrome: open the browser menu, choose “Add to Home
-                  screen” or “Install app”, then follow the prompts. Open once
-                  online to cache the complete app, including Excel exports.
-                </p>
-              </details>
-              <details>
-                <summary>Files & cloud locations</summary>
-                <p>
-                  Direct file saving depends on browser permissions and the
-                  chosen storage provider. When unavailable, use Export CSV or
-                  Share CSV. Cloud locations are chosen and managed by you;
-                  there is no automatic cloud sync. Reopen an externally changed
-                  file to review and merge it.
-                </p>
-              </details>
-              <details>
-                <summary>Privacy & your data</summary>
-                <p>
-                  Records stay in this browser’s IndexedDB. Browser storage can
-                  be cleared or evicted. Local records and exported files are
-                  not encrypted by this app. Protect your device and chosen
-                  backup location. No analytics, accounts, remote database or
-                  medication uploads.
-                </p>
-                <p>
-                  A, K and L are personal labels. Values are recorded
-                  quantities; the app provides no dosage or treatment advice.
-                </p>
-              </details>
-            </div>
-          </section>
+          <BackupScreen
+            entries={rows}
+            revision={revision}
+            backup={backup}
+            manager={manager}
+            ready={ready}
+            busy={busy}
+            run={run}
+            notify={setNotice}
+          />
         )}
       </main>
-      <footer>
-        <span>daytrack.</span>
-        <span>Your day. Your data.</span>
-      </footer>
     </div>
   );
 }

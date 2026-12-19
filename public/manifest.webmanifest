@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Daytrack",
   "short_name": "Daytrack",
-  "description": "Your private daily record.",
+  "description": "Daily records with offline storage.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

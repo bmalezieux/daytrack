@@ -1,6 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
   mergeEntries,
+  sameEntry,
   emptyEntry,
   localDate,
   moveDate,
@@ -32,6 +33,9 @@ export interface BackupState {
   revision?: number;
   lastBackup?: string;
   method?: "file" | "download" | "share";
+  exportedRevision?: number;
+  lastExport?: string;
+  exportMethod?: "saved" | "download" | "share";
 }
 export class TrackerDB extends Dexie {
   entries!: Table<MedicationEntry, string>;
@@ -93,7 +97,10 @@ export class TrackerDB extends Dexie {
   }
   async save(entry: MedicationEntry) {
     validateEntry(entry);
-    await this.change(() => this.entries.put(entry));
+    await this.transaction("rw", this.entries, this.state, async () => {
+      if (!sameEntry(await this.entries.get(entry.date), entry))
+        await this.change(() => this.entries.put(entry));
+    });
   }
   async remove(date: string) {
     await this.change(() => this.entries.delete(date));
@@ -102,24 +109,39 @@ export class TrackerDB extends Dexie {
     entries: MedicationEntry[],
     mode: "merge" | "replace",
     policy: ConflictPolicy,
+    expectedRevision?: number,
   ) {
     entries.forEach(validateEntry);
-    await this.change(async () => {
+    await this.transaction("rw", this.entries, this.state, async () => {
+      const state = await this.state.get("dataset");
+      if (
+        expectedRevision !== undefined &&
+        expectedRevision !== (state?.revision ?? 0)
+      )
+        throw new Error(
+          "Your records changed while reviewing this file. Review the updated preview and try again.",
+        );
+      const previous = await this.entries.orderBy("date").toArray();
       const final = mergeEntries(
-        mode === "merge" ? await this.entries.toArray() : [],
+        mode === "merge" ? previous : [],
         entries,
         policy,
       );
-      if (mode === "replace") {
-        await this.entries.clear();
-        const state = await this.state.get("dataset");
-        await this.state.put({
-          id: "dataset",
-          revision: state?.revision ?? 0,
-          trackingStart: localDate(),
-        });
+      const changed =
+        final.length !== previous.length ||
+        final.some((entry, i) => !sameEntry(entry, previous[i]));
+      if (changed) {
+        if (mode === "replace") await this.entries.clear();
+        await this.entries.bulkPut(final);
       }
-      await this.entries.bulkPut(final);
+      if (changed || mode === "replace")
+        await this.state.put({
+          ...state,
+          id: "dataset",
+          revision: (state?.revision ?? 0) + (changed ? 1 : 0),
+          trackingStart:
+            mode === "replace" ? localDate() : state?.trackingStart,
+        });
     });
   }
 }
