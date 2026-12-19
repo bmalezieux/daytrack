@@ -50,16 +50,16 @@ The build generates a content-versioned service worker precaching every runtime 
 
 ## GitHub Pages deployment
 
-Repository name: `headache-medication-tracker`. No repository or public deployment has been created automatically. **Confirm publication before creating a public repository or publishing Pages.** Free GitHub Pages generally requires a public repository; confirm current account eligibility in GitHub settings.
+Repository name: `headache-medication-tracker`. The repository is private; public deployment requires approval. **Confirm publication before creating a public repository or publishing Pages.** Free GitHub Pages generally requires a public repository; confirm current account eligibility in GitHub settings.
 
-The initial `gh auth status` reported an invalid saved token for `bmalezieux`. Authenticate interactively:
+GitHub authentication for `bmalezieux` was verified successfully with network access. No login step is currently needed. If credentials expire, authenticate interactively:
 
 ```sh
 gh auth login -h github.com
 gh auth status
 ```
 
-After reviewing the app and confirming public publication, initialize Git, create the named repository, commit only source/configuration/lockfile and push `main`. Enable Settings → Pages → Source: GitHub Actions. The supplied workflow runs lint, type checking, unit and desktop/Pixel-emulated E2E tests, builds, and deploys only successful `main` builds. PRs test without deployment. A repository subpath is configured by default. Override `BASE_PATH` at build time for another hosting path, preserving leading and trailing slashes.
+After reviewing the app and confirming public publication, make the repository public if required by your GitHub plan. Enable Settings → Pages → Source: GitHub Actions, set repository Actions variable `ENABLE_PAGES` to `true`, and run the workflow. Deployment is gated off until this variable is explicitly enabled. The supplied workflow runs lint, type checking, unit and desktop/Pixel-emulated E2E tests, builds, and deploys only successful `main` builds. PRs test without deployment. A repository subpath is configured by default. Override `BASE_PATH` at build time for another hosting path, preserving leading and trailing slashes.
 
 Never commit real backups, health data or credentials. CSV/XLSX/PDF and local credential folders are ignored. Test artifacts should contain synthetic data only.
 
@@ -67,4 +67,4 @@ Never commit real backups, health data or credentials. CSV/XLSX/PDF and local cr
 
 Automated mobile tests emulate Pixel viewport and touch behavior in Chromium. They are **not physical Pixel tests**. Before personal adoption, verify install/relaunch offline on your actual Pixel, file/provider permissions after restart, import/export with a cloud file provider, native sharing, actual Excel and LibreOffice rendering, and printed/PDF page fit. Keep a known-good CSV backup during updates.
 
-Source: `model.ts` local-date rules, `csv.ts` validated format, `db.ts` transactional persistence, `backup.ts` progressive external saving, `excel.ts` report, `main.tsx` interface, `style.css` responsive/dark/print styling. No sync protocol or medical calculations. Dependency lockfile makes CI reproducible; review dependency updates and rerun checks. Do not change database schema without additive migration tests.
+Source: `model.ts` local-date rules, `csv.ts` validated format, `db.ts` transactional persistence, `backup.ts` progressive external saving, `excel.ts` report, `main.tsx` interface, `style.css` responsive/dark/print styling. No sync protocol or medical calculations. Vite 6 is used for compatibility with the installed Node 20.18 build environment; use the documented newer Node version in CI and for ongoing development. Dependency lockfile makes CI reproducible; review dependency updates and rerun checks. Do not change database schema without additive migration tests.
