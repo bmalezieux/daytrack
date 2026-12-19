@@ -1,0 +1,45 @@
+import Dexie, { type Table } from 'dexie';
+import { mergeEntries, validateEntry, type MedicationEntry, type ConflictPolicy } from './model';
+export interface WritableHandle {
+  name: string;
+  getFile(): Promise<File>;
+  queryPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
+  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }>;
+}
+export interface DatasetState { id: 'dataset'; revision: number }
+export interface BackupState {
+  id: 'backup'; handle?: WritableHandle; baseline?: string; revision?: number;
+  lastBackup?: string; method?: 'file' | 'download' | 'share';
+}
+export class TrackerDB extends Dexie {
+  entries!: Table<MedicationEntry, string>;
+  state!: Table<DatasetState, string>;
+  backup!: Table<BackupState, string>;
+  constructor(name = 'headache-medication-tracker') {
+    super(name); this.version(1).stores({ entries: '&date', state: '&id', backup: '&id' });
+    this.on('blocked', () => { /* UI reports database open errors; never delete user data. */ });
+  }
+  async snapshot() {
+    return this.transaction('r', this.entries, this.state, async () => ({
+      entries: await this.entries.orderBy('date').toArray(), revision: (await this.state.get('dataset'))?.revision ?? 0,
+    }));
+  }
+  async change(action: () => Promise<unknown>) {
+    return this.transaction('rw', this.entries, this.state, async () => {
+      await action(); const old = await this.state.get('dataset');
+      await this.state.put({ id: 'dataset', revision: (old?.revision ?? 0) + 1 });
+    });
+  }
+  async save(entry: MedicationEntry) { validateEntry(entry); await this.change(() => this.entries.put(entry)); }
+  async remove(date: string) { await this.change(() => this.entries.delete(date)); }
+  async import(entries: MedicationEntry[], mode: 'merge' | 'replace', policy: ConflictPolicy) {
+    entries.forEach(validateEntry);
+    await this.change(async () => {
+      const final = mergeEntries(mode === 'merge' ? await this.entries.toArray() : [], entries, policy);
+      if (mode === 'replace') await this.entries.clear();
+      await this.entries.bulkPut(final);
+    });
+  }
+}
+export const db = new TrackerDB();
